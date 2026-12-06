@@ -1,0 +1,25 @@
+name: GOOL isolated provider availability audit
+on:
+  push:
+    branches: [audit/source-coverage-20261206]
+    paths: ['diagnostics/source_audit.py', '.github/workflows/source-audit-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read-only provider probes
+        env:
+          GOAL_API_KEY: ${{ secrets.GOAL_API_KEY }}
+        run: python3 diagnostics/source_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-audit-results
+          path: source-audit-results.json
+          retention-days: 7
