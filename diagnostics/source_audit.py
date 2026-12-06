@@ -140,8 +140,24 @@ def goal():
 def safe(fn):
     try:return fn()
     except Exception as e:return {"error":type(e).__name__}
-tasks={"Flashscore":flash,"365Scores":scores365,"FotMob":fotmob,"FotMob_Vercel":lambda:fotmob(True),"Sofascore":sofa,"SoccerStats":soccerstats,"GOAL_API":goal}
-with ThreadPoolExecutor(max_workers=7) as p:
-    results=dict(zip(tasks,p.map(safe,tasks.values())))
+
+def fotmob_legacy():
+    h={"Referer":"https://www.fotmob.com/"}
+    root="https://www.fotmob.com/api/data"
+    a,d=get(root+"/matches",{"date":TODAY.strftime("%Y%m%d")},h)
+    rows=[m for lg in (d or {}).get("leagues",[]) for m in lg.get("matches",[])] if isinstance(d,dict) else []
+    live=[m for m in rows if (m.get("status") or {}).get("started") and not (m.get("status") or {}).get("finished")]
+    done=[m for m in rows if (m.get("status") or {}).get("finished")]
+    out={"list":{**a,"matches":len(rows),"live":len(live),"finished":len(done)}}
+    for m in live[:3]+done[:2]:
+        b,z=get(root+"/matchDetails",{"matchId":m.get("id")},h)
+        c=(z or {}).get("content",{}) if isinstance(z,dict) else {}
+        shots=(c.get("shotmap") or {}).get("shots") or []
+        momentum=((c.get("momentum") or {}).get("main") or {}).get("data") or []
+        out.setdefault("details",[]).append({"id":m.get("id"),**b,"stats":bool(c.get("stats")),"shotmap":len(shots),"xg_shots":sum(isinstance(x,dict) and x.get("expectedGoals") is not None for x in shots),"momentum":len(momentum)})
+        if b["http"] in (401,403,429):break
+    return out
+tasks={"FotMob_legacy":fotmob_legacy}
+results={k:safe(v) for k,v in tasks.items()}
 for k,v in results.items(): print("AUDIT "+k+" "+json.dumps(v,ensure_ascii=False),flush=True)
 with open("source-audit-results.json","w",encoding="utf-8") as f:json.dump({"at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"sources":results},f,ensure_ascii=False,indent=2)
